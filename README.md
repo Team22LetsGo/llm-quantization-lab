@@ -17,6 +17,8 @@ files.upload()  # mixed_precision_followup.py, drive_study_inputs_v1.json
 
 실행 결과는 [`mixed_precision_results`](mixed_precision_results)에 저장했습니다. 기존 Drive 평가 표본에서 27층 FFN을 FP16으로 보존한 조건은 GPTQ 4bit 기준선보다 한국어·영어 `test` D가 낮았습니다(4.51%·11.27%, 기준선 4.90%·12.80%). 반면 상위 헤드 보정은 무작위 헤드 대조보다 뚜렷한 이득이 없었습니다. 이 입력은 Transformers 5.24.0으로 생성됐고 이전 Drive 실험 입력은 5.22.1에서 생성됐으므로 실험 간 절대값을 직접 비교하지 않습니다. `test`는 새로운 독립 평가 자료가 아니며, 추론 지연과 실제 배포 메모리도 측정하지 않았습니다.
 
+새 평가를 위해 [`새문서_홀드아웃_혼합정밀도검증.ipynb`](새문서_홀드아웃_혼합정밀도검증.ipynb)는 이전에 사용한 문서를 건너뛰고 같은 Drive `test` CSV에서 문서 단위 홀드아웃을 만듭니다. 기존 입력 JSON, `pilot_samples.json`, 한국어·영어 `test` CSV, 이 저장소의 `mixed_precision_followup.py`를 Colab에 업로드하면 FP16·GPTQ 4bit·27층 FFN FP16 조건을 평가합니다. 같은 CSV에서 남은 문서를 쓰므로 새 말뭉치의 독립 검증과는 구분합니다.
+
 `Qwen/Qwen2.5-1.5B-Instruct`의 4bit 양자화가 한국어와 영어의 다음 토큰 예측에 미치는 영향을 비교합니다. 예비 결과를 바탕으로 후속 연구 방향은 **한국어 품질 개선**으로 정했습니다.
 
 ## 전체 실험 흐름과 결론
