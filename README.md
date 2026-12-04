@@ -1,5 +1,22 @@
 # LLM Quantization Lab
 
+## 혼합 정밀도 후속 실험 코드
+
+[`mixed_precision_followup.py`](mixed_precision_followup.py)는 발표의 다음 두 단계를 한 번에 실행합니다. 1.5B 모델의 **동일한 `pilot_ko` 보정 데이터**로 GPTQ 4bit 기준선과 0층 V·27층 FFN의 FP16 유지 모델을 만들고, 상위 헤드의 `o_proj` 입력 열을 FP16 값으로 보정합니다. 같은 수의 무작위 헤드, 같은 크기의 1층 V·26층 FFN을 대조로 평가합니다. 모든 조건은 동일한 Drive `validation`·`test` 토큰을 사용합니다.
+
+Colab GPU 런타임에서 스크립트와 `drive_study_inputs_v1.json`을 업로드한 뒤 실행합니다. 입력 JSON은 기존 [Drive 데이터 준비 노트북](Drive데이터_실험입력준비_Colab.ipynb)에서 생성합니다.
+
+```python
+%pip install -q "gptqmodel==7.10.0"
+from google.colab import files
+files.upload()  # mixed_precision_followup.py, drive_study_inputs_v1.json
+!python mixed_precision_followup.py drive_study_inputs_v1.json
+```
+
+결과와 체크포인트는 `/content/team22_mixed_precision/`에 저장됩니다. `summary.csv`는 언어별 PPL·FP16 대비 D, `ppl_by_group.csv`는 묶음별 원자료, `costs.csv`는 체크포인트 크기와 헤드 보정 텐서 크기, `run_info.json`은 입력 해시·후보·대조 위치를 기록합니다. Colab 런타임 종료 전에 필요한 파일을 다운로드하세요. 헤드 보정은 **실험용 메모리 내 추가 연산**이며, 기기 배포 형식이나 속도 개선을 뜻하지 않습니다. 현재 `test`는 헤드 후보 선정에 이미 사용됐으므로 최종 주장은 새 평가 자료에서 확인해야 합니다.
+
+실행 결과는 [`mixed_precision_results`](mixed_precision_results)에 저장했습니다. 기존 Drive 평가 표본에서 27층 FFN을 FP16으로 보존한 조건은 GPTQ 4bit 기준선보다 한국어·영어 `test` D가 낮았습니다(4.51%·11.27%, 기준선 4.90%·12.80%). 반면 상위 헤드 보정은 무작위 헤드 대조보다 뚜렷한 이득이 없었습니다. 이 입력은 Transformers 5.24.0으로 생성됐고 이전 Drive 실험 입력은 5.22.1에서 생성됐으므로 실험 간 절대값을 직접 비교하지 않습니다. `test`는 새로운 독립 평가 자료가 아니며, 추론 지연과 실제 배포 메모리도 측정하지 않았습니다.
+
 `Qwen/Qwen2.5-1.5B-Instruct`의 4bit 양자화가 한국어와 영어의 다음 토큰 예측에 미치는 영향을 비교합니다. 예비 결과를 바탕으로 후속 연구 방향은 **한국어 품질 개선**으로 정했습니다.
 
 ## 전체 실험 흐름과 결론
