@@ -1,5 +1,36 @@
 # LLM Quantization Lab
 
+## GGUF 텐서 혼합 정밀도와 휴대폰 배포
+
+[`gguf_tensor_scan.py`](gguf_tensor_scan.py)(단계 실행)와 [`gguf_mobile_kobest.py`](gguf_mobile_kobest.py)(llama.cpp 실행·KoBEST/KMMLU 채점 공용 도구)는 llama.cpp `Q4_0` + 한국어 imatrix 기준선에서 일부 텐서만 F16/Q8_0으로 남겨 한국어 손실을 줄이는 실험입니다. 후보 선정(0~3단계)은 `validation`만, 최종 평가(4~5단계)는 `test`와 외부 벤치마크를 씁니다. 결과 CSV·GGUF는 저장소에 올리지 않습니다.
+
+```bash
+python gguf_tensor_scan.py {baseline|scan|screen|final|extra} drive_study_inputs_v1.json LLAMA_CPP_DIR OUT_DIR --imatrix ko [--results DIR]
+```
+
+| 단계 | 내용 |
+| --- | --- |
+| 0 baseline | imatrix 없음/ko/en/mixed `Q4_0` 비교 → 한국어 imatrix 채택 |
+| 1 scan | 28층 × q·k·v·o·ffn 140개 텐서를 하나씩 F16으로 올려 한·영 D 개선 측정 |
+| 3 screen | 후보 8개(대조군 C8 포함)를 validation 3묶음에서 비교해 5개 선정 |
+| 4 final | test PPL, KoBEST BoolQ·COPA, CPU 속도·메모리, HF 업로드용 GGUF |
+| 5 extra | F16 대비 KL divergence·1순위 일치율, KoBEST HellaSwag·SentiNeg, KMMLU(45과목×50) |
+
+**4단계 결과(test, D = F16 대비 PPL 증가율 %)**
+
+| 모델 | FP16/Q8_0 유지 텐서 | D 한국어 | D 영어 | 크기 MiB | 휴대폰 TG tok/s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 기준선 Q4_0 | – | 9.01 | 7.08 | 894 | 65.0 |
+| C7 (Q8_0) | L0 o, L1·L27 ffn, L23 v, L20 k, L18 v | 7.53 | 6.47 | 934 | 62.6 (−3.8%) |
+| C6 | C5 + L26 ffn | 7.33 | 6.32 | 1068 | 55.7 (−14.4%) |
+| T2 (팀 C 조합 이식) | L0 v, L27 ffn, L0·L1·L22·L23 o | 7.39 | 6.14 | 964 | 측정 예정 |
+
+- 같은 용량을 민감도 낮은 층에 쓴 대조군 C8은 개선이 거의 없었습니다(validation D 7.96 → 7.67). 위치 선택이 효과의 핵심입니다.
+- KoBEST BoolQ·COPA는 모든 모델이 표준오차(±1.2~1.6%p) 안으로, 과제 성능은 유지됐습니다.
+- 휴대폰(iPhone 17 Pro, PocketPal, PP512/TG128) decode 속도 저하는 파일 크기 증가에 거의 비례합니다.
+- 채팅 5문항 정성 평가에서 후보 모델은 기준선의 반복·중국어 혼입이 줄었지만 맞춤법·산수는 F16 원본도 실패해 모델 크기의 한계로 봅니다.
+- GGUF: [hur03/qwen2.5-1.5b-instruct-ko-mixed-gguf](https://huggingface.co/hur03/qwen2.5-1.5b-instruct-ko-mixed-gguf)
+
 ## 혼합 정밀도 후속 실험 코드
 
 [`mixed_precision_followup.py`](mixed_precision_followup.py)는 발표의 다음 두 단계를 한 번에 실행합니다. 1.5B 모델의 **동일한 `pilot_ko` 보정 데이터**로 GPTQ 4bit 기준선과 0층 V·27층 FFN의 FP16 유지 모델을 만들고, 상위 헤드의 `o_proj` 입력 열을 FP16 값으로 보정합니다. 같은 수의 무작위 헤드, 같은 크기의 1층 V·26층 FFN을 대조로 평가합니다. 모든 조건은 동일한 Drive `validation`·`test` 토큰을 사용합니다.
